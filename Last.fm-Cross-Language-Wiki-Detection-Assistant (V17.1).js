@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Last.fm 跨语言维基跳转助手 Last.fm-Cross-Language-Wiki-Detection-Assistant
 // @namespace    http://tampermonkey.net/
-// @version      17.1
+// @version      18
 // @description  此脚本可自动检测 Last.fm 上缺失维基的专辑或音乐人页，并查找其他语言可用的维基链接。This script automatically detects album or artist pages with no wiki on Last.fm and finds wiki links in other languages.
 // @author       Your Name
 // @match        https://www.last.fm/music/*
@@ -15,7 +15,9 @@
 (function() {
     'use strict';
 
-    const REQUEST_TIMEOUT_MS = 3000;
+    const REQUEST_TIMEOUT_MS = 8000;
+    const MAX_CONCURRENCY = 5;      // 最大并发请求数
+    const MAX_RETRIES = 1;          // 失败重试次数
 
     // ========== 专辑维基触发文本 ==========
     const WIKI_NO_WIKI_MESSAGES_ALBUM = {
@@ -97,10 +99,10 @@
 
     // ========== 语言优先级 ==========
     const LANGUAGE_PRIORITY = [
-        { code: 'en', name: 'English' }, { code: 'de', name: 'Deutsch' }, { code: 'es', name: 'Español' },
-        { code: 'fr', name: 'Français' }, { code: 'it', name: 'Italiano' }, { code: 'ja', name: '日本語' },
+        { code: 'en', name: 'English' }, { code: 'zh', name: '简体中文' }, { code: 'ja', name: '日本語' },
+        { code: 'fr', name: 'Français' }, { code: 'it', name: 'Italiano' }, { code: 'de', name: 'Deutsch' },
         { code: 'pl', name: 'Polski' }, { code: 'pt', name: 'Português' }, { code: 'ru', name: 'Русский' },
-        { code: 'sv', name: 'Svenska' }, { code: 'tr', name: 'Türkçe' }, { code: 'zh', name: '简体中文' }
+        { code: 'sv', name: 'Svenska' }, { code: 'tr', name: 'Türkçe' }, { code: 'es', name: 'Español' }
     ];
 
     // ========== UI 文本 ==========
@@ -174,14 +176,14 @@
                 htmlContent += `<a href="${link.url}" target="_blank" style="color: #fff; background-color: #1e7e34; padding: 2px 4px; border-radius: 3px; text-decoration: none; margin-right: 5px; display: inline-block; margin-top: 2px;">[${link.name}]</a> `;
             });
         } else if (completedChecks === totalChecks) {
-             htmlContent += `${getUIText('noFound')}<br>`;
+            htmlContent += `${getUIText('noFound')}<br>`;
         }
 
         notification.innerHTML = htmlContent;
     }
 
-    // ========== 核心请求函数 ==========
-    function requestWithTimeout(url, timeout, langInfo) {
+    // ========== 核心请求函数（带重试） ==========
+    function requestWithTimeout(url, timeout, langInfo, retries = MAX_RETRIES) {
         return new Promise(resolve => {
             let xhr;
             let timer = setTimeout(() => { if (xhr) xhr.abort(); }, timeout);
@@ -194,26 +196,78 @@
                 },
                 onerror: function() {
                     clearTimeout(timer);
-                    resolve({ status: 0, langInfo: langInfo });
+                    if (retries > 0) {
+                        // 重试一次
+                        requestWithTimeout(url, timeout, langInfo, retries - 1).then(resolve);
+                    } else {
+                        resolve({ status: 0, langInfo: langInfo });
+                    }
                 },
                 onabort: function() {
                     clearTimeout(timer);
-                    resolve({ status: -1, langInfo: langInfo });
+                    if (retries > 0) {
+                        // 重试一次
+                        requestWithTimeout(url, timeout, langInfo, retries - 1).then(resolve);
+                    } else {
+                        resolve({ status: -1, langInfo: langInfo });
+                    }
                 }
             });
         });
     }
 
+    // ========== 并发控制函数 ==========
+    async function runWithConcurrency(tasks, limit) {
+        const results = [];
+        const executing = new Set();
+
+        for (const task of tasks) {
+            const promise = Promise.resolve().then(task);
+            results.push(promise);
+            executing.add(promise);
+            const clean = () => executing.delete(promise);
+            promise.then(clean, clean);
+            if (executing.size >= limit) {
+                await Promise.race(executing);
+            }
+        }
+        return Promise.all(results);
+    }
+
+    // ========== 从 HTML 中提取页面主体文本（避免导航/语言切换器干扰） ==========
+    function extractPageText(html) {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const selectors = [
+            'main',
+            '#content',
+            '.content',
+            '.col-main',
+            '.wiki-content',
+            '.wiki-section',
+            '.catalogue-content',
+            '.album-content',
+            '.artist-content'
+        ];
+        for (const selector of selectors) {
+            const element = doc.querySelector(selector);
+            if (element && element.innerText.trim().length > 0) {
+                return element.innerText;
+            }
+        }
+        return doc.body.innerText;
+    }
+
     // ========== 辅助函数：检查维基页面是否无维基 ==========
-    function isWikiPageMissingWiki(bodyText, langCode, isArtist) {
+    function isWikiPageMissingWiki(html, langCode, isArtist) {
+        const pageText = extractPageText(html);
         // 1. 精确匹配
         const exactText = isArtist ? WIKI_NO_WIKI_MESSAGES_ARTIST[langCode] : WIKI_NO_WIKI_MESSAGES_ALBUM[langCode];
-        if (exactText && bodyText.includes(exactText)) {
+        if (exactText && pageText.includes(exactText)) {
             return true;
         }
         // 2. 备选关键词匹配
         const keyword = FALLBACK_KEYWORDS[langCode] || "don't have a wiki";
-        return bodyText.toLowerCase().includes(keyword.toLowerCase());
+        return pageText.toLowerCase().includes(keyword.toLowerCase());
     }
 
     // ========== 主流程 ==========
@@ -264,10 +318,8 @@
     let shouldRun = false;
 
     if (isWikiPage) {
-        // 维基页面：使用增强检查
-        shouldRun = isWikiPageMissingWiki(bodyText, currentLangCode, isArtistPage);
+        shouldRun = isWikiPageMissingWiki(document.documentElement.outerHTML, currentLangCode, isArtistPage);
     } else {
-        // 主页面：使用精确文本匹配
         const triggerText = isArtistPage ? MAIN_PAGE_NO_WIKI_MESSAGES_ARTIST[currentLangCode] : MAIN_PAGE_NO_WIKI_MESSAGES_ALBUM[currentLangCode];
         if (triggerText) {
             shouldRun = bodyText.includes(triggerText);
@@ -282,25 +334,23 @@
     initializeNotification();
     updateNotificationUI();
 
-    // 5. 并发检测其他语言维基
-    const fetchPromises = LANGUAGE_PRIORITY.map(langInfo => {
+    // 5. 生成所有检查任务
+    const tasks = LANGUAGE_PRIORITY.map(langInfo => {
+        return async () => {
+            let targetUrl;
+            if (langInfo.code === 'en') {
+                targetUrl = `https://www.last.fm${baseContentPath}/+wiki`;
+            } else if (langInfo.code === 'zh') {
+                targetUrl = `https://www.last.fm/zh${baseContentPath}/+wiki`;
+            } else {
+                targetUrl = `https://www.last.fm/${langInfo.code}${baseContentPath}/+wiki`;
+            }
 
-        let targetUrl;
-        if (langInfo.code === 'en') {
-            targetUrl = `https://www.last.fm${baseContentPath}/+wiki`;
-        } else if (langInfo.code === 'zh') {
-            targetUrl = `https://www.last.fm/zh${baseContentPath}/+wiki`;
-        } else {
-            targetUrl = `https://www.last.fm/${langInfo.code}${baseContentPath}/+wiki`;
-        }
-
-        return requestWithTimeout(targetUrl, REQUEST_TIMEOUT_MS, langInfo).then(result => {
-
+            const result = await requestWithTimeout(targetUrl, REQUEST_TIMEOUT_MS, langInfo);
             completedChecks++;
 
             let isFound = false;
             if (result.status === 200) {
-                // 判断目标语言页面是否有维基（使用同样的增强检查）
                 if (!isWikiPageMissingWiki(result.responseText, langInfo.code, isArtistPage)) {
                     isFound = true;
                 }
@@ -311,11 +361,11 @@
             }
 
             updateNotificationUI();
-        });
+        };
     });
 
-    // 6. 完成清理
-    Promise.all(fetchPromises).then(() => {
+    // 6. 使用并发控制执行（最多 MAX_CONCURRENCY 个同时请求）
+    runWithConcurrency(tasks, MAX_CONCURRENCY).then(() => {
         updateNotificationUI();
         setTimeout(removeNotification, 10000);
     });
