@@ -1,44 +1,44 @@
 // ==UserScript==
-// @name Last.fm Wiki Explorer
-// @name:zh-CN Last.fm 维基探索器
-// @name:zh-TW Last.fm 維基探索器
-// @name:ja Last.fm Wiki エクスプローラー
-// @name:fr Explorateur de wikis Last.fm
-// @name:it Esplora i wiki di Last.fm
-// @name:de Last.fm Wiki-Explorer
-// @name:pl Przeglądarka wiki Last.fm
-// @name:pt Explorador de wikis do Last.fm
-// @name:ru Обозреватель вики Last.fm
-// @name:sv Last.fm Wiki-utforskare
-// @name:tr Last.fm Viki Gezgini
-// @name:es Explorador de wikis de Last.fm
-// @description Find, preview and copy artist and album wikis in 12 languages.
-// @description:zh-CN 查找、预览和复制 12 种语言的艺术家及专辑维基。
-// @description:zh-TW 尋找、預覽及複製 12 種語言的藝人與專輯維基。
-// @description:ja 12 言語でアーティストやアルバムの Wiki を検索・プレビュー・コピー。
-// @description:fr Recherchez, prévisualisez et copiez les wikis d’artistes et d’albums en 12 langues.
-// @description:it Cerca, visualizza in anteprima e copia i wiki di artisti e album in 12 lingue.
-// @description:de Künstler- und Album-Wikis in 12 Sprachen finden, anzeigen und kopieren.
-// @description:pl Wyszukuj, przeglądaj i kopiuj wiki wykonawców i albumów w 12 językach.
-// @description:pt Pesquise, visualize e copie wikis de artistas e álbuns em 12 idiomas.
-// @description:ru Поиск, просмотр и копирование вики об исполнителях и альбомах на 12 языках.
-// @description:sv Sök, förhandsvisa och kopiera wikiartiklar om artister och album på 12 språk.
-// @description:tr Sanatçı ve albüm vikilerini 12 dilde arayın, önizleyin ve kopyalayın.
-// @description:es Busca, previsualiza y copia wikis de artistas y álbumes en 12 idiomas.
-// @namespace http://tampermonkey.net/
-// @version 21.1
-// @match https://www.last.fm/music/*
-// @match https://www.last.fm/*/music/*
-// @grant GM_xmlhttpRequest
-// @grant GM_getValue
-// @grant GM_setValue
-// @grant GM_deleteValue
-// @grant GM_listValues
-// @grant GM_setClipboard
-// @connect www.last.fm
+// @name             Last.fm Wiki Explorer
+// @name:zh-CN       Last.fm 维基探索器
+// @name:zh-TW       Last.fm 維基探索器
+// @name:ja          Last.fm Wiki エクスプローラー
+// @name:fr          Explorateur de wikis Last.fm
+// @name:de          Last.fm Wiki-Explorer
+// @name:it          Esplora i wiki di Last.fm
+// @name:es          Explorador de wikis de Last.fm
+// @name:pt-BR       Explorador de wikis do Last.fm
+// @name:pl          Przeglądarka wiki Last.fm
+// @name:ru          Обозреватель вики Last.fm
+// @name:sv          Last.fm Wiki-utforskare
+// @name:tr          Last.fm Viki Gezgini
+// @namespace        http://tampermonkey.net/
+// @version          21.1
+// @description      Discover, preview and copy artist and album wikis across 12 languages on Last.fm without switching site languages.
+// @description:zh-CN 自动查找、预览和复制 Last.fm 上 12 种语言的音乐人及专辑维基，无需手动切换网站语言。
+// @description:zh-TW 自動尋找、預覽及複製 Last.fm 上 12 種語言的音樂人及專輯維基，無須手動切換網站語言。
+// @description:ja   サイトの言語を切り替えることなく、Last.fm 上のアーティストやアルバムの Wiki を 12 言語で検索・プレビュー・コピーできます。
+// @description:fr   Recherchez, prévisualisez et copiez les wikis d’artistes et d’albums en 12 langues sur Last.fm sans changer la langue du site.
+// @description:de   Künstler- und Album-Wikis auf Last.fm in 12 Sprachen finden, anzeigen und kopieren, ohne die Sprache der Website zu wechseln.
+// @description:it   Cerca, visualizza in anteprima e copia i wiki di artisti e album in 12 lingue su Last.fm senza cambiare la lingua del sito.
+// @description:es   Busca, previsualiza y copia wikis de artistas y álbumes en 12 idiomas en Last.fm sin cambiar el idioma del sitio.
+// @description:pt-BR Pesquise, visualize e copie wikis de artistas e álbuns em 12 idiomas no Last.fm sem alterar o idioma do site.
+// @description:pl   Wyszukuj, przeglądaj i kopiuj wiki wykonawców i albumów w 12 językach na Last.fm bez zmiany języka strony.
+// @description:ru   Поиск, просмотр и копирование вики об исполнителях и альбомах на 12 языках без переключения языка сайта Last.fm.
+// @description:sv   Sök, förhandsvisa och kopiera wikiartiklar om artister och album på 12 språk på Last.fm utan att byta webbplatsens språk.
+// @description:tr   Last.fm'de site dilini değiştirmeden 12 dilde sanatçı ve albüm vikilerini arayın, önizleyin ve kopyalayın.
+// @match            https://www.last.fm/music/*
+// @match            https://www.last.fm/*/music/*
+// @grant            GM_xmlhttpRequest
+// @grant            GM_getValue
+// @grant            GM_setValue
+// @grant            GM_deleteValue
+// @grant            GM_listValues
+// @grant            GM_setClipboard
+// @connect          www.last.fm
 // @noframes
-// @run-at document-idle
-// @license MIT
+// @run-at           document-idle
+// @license          MIT
 // ==/UserScript==
 
 (() => {
